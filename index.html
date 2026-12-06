@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Seed Spreader Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday-work tool for a robotics client: confident, practical, outdoor machinery
+   IDEA a field controller for lawn equipment: a decal-lettered control box beside a live 3D yard
+   PICTURE the 3D lawn with the cart driving its planned passes, seed trail painting the grass
+   COLOUR deep grass green fields, white panels, straw seed tone, safety orange accent, e-stop red
+   TYPE Barlow Condensed (machinery decals) + Barlow
+   LAYOUT laptop: green header band, 3D view left (~70%), control panel right; phone: title, 3D, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1810);--ink:light-dark(#13201a,#e6efe7);--mute:light-dark(#4d5d52,#a3b5a8);--panel:light-dark(#f3f6f1,#14231a);--line:light-dark(#d5ddd3,#26392c);--green:#1d6a36;--deep:#10331f;--straw:#d8b55b;--orange:#ff6a13;--red:#d7261e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;letter-spacing:-.01em;margin:0;text-wrap:balance}
+.top{background:var(--deep);color:#fff;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:14px max(2.5vw,16px)}
+.top h1{font-size:clamp(30px,3.4vw,40px);font-weight:700}
+.top p{margin:2px 0 0;color:#cfe3d3;font-size:15px;max-width:62ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:#ffffff14;border:1px solid #ffffff30;border-radius:6px;padding:5px 10px;font-size:14px;white-space:nowrap}
+.chip b{font-weight:600;margin-left:4px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#5bd47a;margin-right:6px;vertical-align:1px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:min(860px,calc(100svh - 84px));min-height:620px;border-bottom:1px solid var(--line)}
+.view{position:relative;background:#bcd9e8;overflow:hidden;touch-action:none}
+.view canvas{display:block;width:100%;height:100%}
+.ov{position:absolute;display:flex;gap:6px;flex-wrap:wrap}
+.cams{top:12px;left:12px}
+.seg{display:inline-flex;background:#0f2a1aE6;border-radius:8px;padding:3px;gap:2px}
+.seg button{background:transparent;color:#dfeee2;border:0;border-radius:6px;padding:0 12px;min-height:38px;font:600 15px Barlow,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:#fff;color:var(--deep)}
+.seg button:focus-visible,.btn:focus-visible,.estop:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.hint{top:12px;left:50%;transform:translateX(-50%);background:#fff;color:#13201a;border-radius:8px;padding:8px 14px;font-weight:600;box-shadow:0 2px 10px #0003;display:none;max-width:calc(100% - 24px)}
+.hud{left:12px;right:110px;bottom:14px;background:#0f2a1aE6;color:#fff;border-radius:8px;padding:8px 12px;align-items:center;gap:12px;flex-wrap:nowrap}
+.hud .bar{flex:1;height:10px;background:#ffffff26;border-radius:5px;overflow:hidden}
+.hud .bar i{display:block;height:100%;width:0;background:var(--straw)}
+.hud span{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
+.estop{position:absolute;right:14px;bottom:12px;width:84px;height:84px;border-radius:50%;border:5px solid #ffd400;background:radial-gradient(circle at 40% 35%,#ff5a4f,#b3140d 70%);color:#fff;font:700 18px "Barlow Condensed",sans-serif;cursor:pointer;box-shadow:0 4px 0 #7a0d08,0 6px 14px #0005}
+.estop:active,.estop.on{transform:translateY(3px);box-shadow:0 1px 0 #7a0d08}
+.estop.on{background:radial-gradient(circle at 40% 35%,#9b1a14,#5c0a06 70%)}
+.pad{left:12px;bottom:66px;display:none;grid-template-columns:repeat(3,52px);gap:6px}
+.pad button{height:52px;border-radius:10px;border:0;background:#0f2a1aE6;color:#fff;font:700 20px Barlow,sans-serif;touch-action:none;cursor:pointer}
+.pad button:active{background:var(--orange)}
+.panel{overflow:auto;padding:16px 18px 24px;background:var(--panel);border-left:1px solid var(--line)}
+.grp{padding:14px 0;border-bottom:1px solid var(--line)}
+.grp:first-child{padding-top:0}
+.grp h3{font-size:21px;font-weight:700;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.grp h3 small{font:500 13px Barlow,sans-serif;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px Barlow,sans-serif;cursor:pointer}
+.btn:hover{border-color:var(--green)}
+.btn[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.btn.go{background:var(--orange);border-color:var(--orange);color:#1b0d03;flex:1}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;margin:8px 0 4px;align-items:center}
+.sl label{font-weight:500;font-size:15px}
+.sl output{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.sl input,.sl .tw{grid-column:1/-1}
+.tw{display:flex;gap:8px;align-items:center}
+.tw input{flex:1}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(var(--green),var(--green)) 0/var(--p,50%) 100% no-repeat,var(--line)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--green)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--orange);border:3px solid #fff;margin-top:-8px;box-shadow:0 1px 3px #0005}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--orange);border:3px solid #fff}
+input[type=range]:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:6px}
+.stats div{border-top:2px solid var(--green);padding-top:4px}
+.stats b{display:block;font:700 24px "Barlow Condensed",sans-serif;white-space:nowrap}
+.stats span{font-size:13px;color:var(--mute)}
+.tel{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 10px;align-items:center;font-size:15px}
+.tel .k{color:var(--mute)}
+.tel .v{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;font-weight:600}
+.mb{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.mb i{display:block;height:100%;width:0;background:var(--green);transition:width .15s}
+.mb.warn i{background:var(--orange)}
+.log{list-style:none;margin:6px 0 0;padding:0;font-size:14px;max-height:170px;overflow:auto}
+.log li{padding:4px 0;border-bottom:1px dashed var(--line);display:flex;gap:10px}
+.log time{color:var(--mute);font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.band h2{font-size:clamp(30px,3.2vw,42px);font-weight:700;margin-bottom:6px}
+.lead{color:var(--mute);max-width:68ch;margin:0 0 22px}
+.flow{display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1.1fr) 40px minmax(0,1fr);align-items:stretch;gap:0;margin-bottom:28px}
+.col{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--panel)}
+.col h3{font-size:22px;margin-bottom:8px}
+.col.mid{background:var(--deep);color:#fff;border-color:var(--deep)}
+.col.mid li{color:#d8eadc}
+.col ul{margin:0;padding-left:18px}
+.col li{margin:4px 0}
+.arr{display:flex;align-items:center;justify-content:center;color:var(--orange);font:700 28px Barlow,sans-serif}
+.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td.n{white-space:nowrap;text-align:right}
+.tag{display:inline-block;font-size:13px;font-weight:600;border-radius:4px;padding:1px 7px;white-space:nowrap}
+.t-have{background:#1d6a3622;color:light-dark(#1d6a36,#7fd39a)}
+.t-add{background:#ff6a1326;color:light-dark(#a8420a,#ffa36b)}
+.t-p2{background:#8883;color:var(--mute)}
+.rules{margin:0;padding:0;list-style:none}
+.rules li{padding:10px 0 10px 34px;border-bottom:1px solid var(--line);position:relative}
+.rules li::before{content:"";position:absolute;left:4px;top:15px;width:16px;height:16px;border-radius:50%;background:var(--red);box-shadow:0 0 0 3px #ffd400}
+.rules b{display:block}
+footer{padding:18px max(5vw,16px);background:var(--deep);color:#cfe3d3;font-size:14px}
+.nogl{position:absolute;inset:0;display:grid;place-items:center;color:#13201a;padding:20px;text-align:center}
+@media(max-width:1000px){.app{grid-template-columns:minmax(0,1fr) 330px}}
+@media(max-width:860px){.app{grid-template-columns:1fr;height:auto;min-height:0}.view{height:60svh;min-height:380px}.panel{overflow:visible;border-left:0}.flow{grid-template-columns:1fr}.arr{transform:rotate(90deg);height:36px}.two{grid-template-columns:1fr}}
+@media(max-width:600px){.top{padding-block:12px}.hud{right:104px}.estop{width:76px;height:76px}table{font-size:14px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left}}
+@media(prefers-reduced-motion:reduce){.mb i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Seed spreader planner</h1>
+    <p>Phase 1 simulation of the autonomous cart: set the lawn boundary, plan the spreading passes, and watch the cart drive them with RTK GPS, VESC wheel drive and safety stops.</p>
+  </div>
+  <div class="chips" aria-live="polite">
+    <span class="chip">Mode<b id="cMode">Auto</b></span>
+    <span class="chip"><span class="dot" id="cDot"></span>RTK<b id="cRtk">FIX</b></span>
+    <span class="chip">State<b id="cState">Ready</b></span>
+  </div>
+</header>
+
+<main class="app">
+  <section class="view" id="view" aria-label="3D lawn simulation">
+    <div class="ov cams"><div class="seg" id="camSeg" role="group" aria-label="Camera">
+      <button data-v="orbit" aria-pressed="true">Orbit</button><button data-v="follow" aria-pressed="false">Follow</button><button data-v="top" aria-pressed="false">Top</button>
+    </div></div>
+    <div class="ov hint" id="hint"></div>
+    <div class="ov pad" id="pad" aria-label="RC drive">
+      <span></span><button data-k="f" aria-label="Forward">▲</button><span></span>
+      <button data-k="l" aria-label="Turn left">◀</button><button data-k="b" aria-label="Reverse">▼</button><button data-k="r" aria-label="Turn right">▶</button>
+    </div>
+    <div class="ov hud"><span id="hTime">0:00</span><div class="bar"><i id="hBar"></i></div><span id="hPct">0%</span></div>
+    <button class="estop" id="estop" aria-pressed="false">STOP</button>
+  </section>
+
+  <aside class="panel">
+    <div class="grp">
+      <h3>Lawn <small id="yName">Backyard</small></h3>
+      <div class="seg" id="preSeg" role="group" aria-label="Sample lawns" style="background:var(--deep);margin-bottom:8px">
+        <button data-v="back" aria-pressed="true">Backyard</button><button data-v="front" aria-pressed="false">Front lawn</button><button data-v="park" aria-pressed="false">Commercial</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="bDraw" aria-pressed="false">Record boundary</button>
+        <button class="btn" id="bObs" aria-pressed="false">Add tree</button>
+        <button class="btn" id="bClr">Clear trees</button>
+      </div>
+      <p class="note">Sample lawns. Record a boundary by clicking its corners, like driving the perimeter once with the remote.</p>
+    </div>
+
+    <div class="grp">
+      <h3>Spreading plan</h3>
+      <div class="sl"><label for="rW">Spread width</label><output id="oW"></output><input type="range" id="rW" min="1" max="4" step="0.1" value="2.4"></div>
+      <div class="sl"><label for="rOv">Pass overlap</label><output id="oOv"></output><input type="range" id="rOv" min="0" max="40" step="1" value="15"></div>
+      <div class="sl"><label for="rAng">Pass direction</label><output id="oAng"></output><div class="tw"><input type="range" id="rAng" min="0" max="175" step="5" value="0"><button class="btn" id="bAuto">Best</button></div></div>
+      <div class="sl"><label for="rRate">Seed rate</label><output id="oRate"></output><input type="range" id="rRate" min="10" max="50" step="1" value="25"></div>
+      <div class="sl"><label for="rSpd">Drive speed</label><output id="oSpd"></output><input type="range" id="rSpd" min="0.4" max="2" step="0.1" value="1.2"></div>
+      <div class="stats">
+        <div><b id="sArea">0</b><span>lawn area</span></div>
+        <div><b id="sPass">0</b><span>passes</span></div>
+        <div><b id="sPath">0</b><span>total drive path</span></div>
+        <div><b id="sTime">0</b><span>estimated run time</span></div>
+        <div><b id="sSeed">0</b><span>seed needed</span></div>
+        <div><b id="sFill">0</b><span>hopper refills (20 kg)</span></div>
+      </div>
+    </div>
+
+    <div class="grp">
+      <h3>Run</h3>
+      <div class="row">
+        <button class="btn go" id="bGo">Start spreading</button>
+        <button class="btn" id="bRst">Reset</button>
+      </div>
+      <div class="row" style="margin-top:8px;align-items:center">
+        <div class="seg" id="multSeg" role="group" aria-label="Simulation speed" style="background:var(--deep)">
+          <button data-v="1" aria-pressed="false">1×</button><button data-v="5" aria-pressed="true">5×</button><button data-v="20" aria-pressed="false">20×</button>
+        </div>
+        <button class="btn" id="bMode" aria-pressed="false" title="FlySky switch SWA">RC manual</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="bWalk">Person walks by</button>
+        <button class="btn" id="bCopy">Copy waypoints</button>
+      </div>
+    </div>
+
+    <div class="grp">
+      <h3>Telemetry <small>ESP32-S3</small></h3>
+      <div class="tel">
+        <span class="k">RTK GPS</span><span class="k" id="tNtrip">NTRIP over 4G</span><span class="v" id="tRtk">FIX ±1.8 cm</span>
+        <span class="k">Battery</span><div class="mb"><i id="bBat"></i></div><span class="v" id="tBat">52.4 V</span>
+        <span class="k">VESC left</span><span class="k" id="tAl">0.0 A</span><span class="v" id="tL">0 rpm</span>
+        <span class="k">VESC right</span><span class="k" id="tAr">0.0 A</span><span class="v" id="tR">0 rpm</span>
+        <span class="k">Sonar L</span><div class="mb" id="mU0"><i></i></div><span class="v" id="tU0">&gt;4.0 m</span>
+        <span class="k">Sonar C</span><div class="mb" id="mU1"><i></i></div><span class="v" id="tU1">&gt;4.0 m</span>
+        <span class="k">Sonar R</span><div class="mb" id="mU2"><i></i></div><span class="v" id="tU2">&gt;4.0 m</span>
+        <span class="k">Hopper</span><div class="mb"><i id="bHop" style="background:var(--straw)"></i></div><span class="v" id="tHop">20.0 kg</span>
+      </div>
+      <ol class="log" id="log" aria-live="polite"></ol>
+    </div>
+  </aside>
+</main>
+
+<section class="band">
+  <div class="wrap">
+    <h2>How phase 1 maps to the cart's hardware</h2>
+    <p class="lead">The ESP32-S3 does all the phase 1 work on its own: it reads position, the remote and the sonars, follows the planned passes, and drives both VESCs. LiDAR and the camera come in phase 2 on a companion computer.</p>
+    <div class="flow">
+      <div class="col"><h3>Inputs</h3><ul>
+        <li>RTK GPS (u-blox ZED-F9P), UART, 1–2 cm with NTRIP corrections over the board's 4G</li>
+        <li>FlySky FS-iA6B over iBUS: drive sticks, auto/manual switch, wireless stop</li>
+        <li>3 waterproof ultrasonic sensors on the front bumper</li>
+        <li>VESC tachometer feedback for wheel odometry</li></ul></div>
+      <div class="arr" aria-hidden="true">→</div>
+      <div class="col mid"><h3>ESP32-S3 controller</h3><ul>
+        <li>Stores the boundary and the planned passes</li>
+        <li>Path following with pivot turns at the end of each pass</li>
+        <li>Spinner on only while on a pass, off during transits</li>
+        <li>Safety watchdog: motors stop if any loop stalls for 200 ms</li></ul></div>
+      <div class="arr" aria-hidden="true">→</div>
+      <div class="col"><h3>Outputs</h3><ul>
+        <li>Left and right VESC (UART or CAN), 48 V hub motors</li>
+        <li>Spreader spinner motor and hopper gate</li>
+        <li>Buzzer and status light</li>
+        <li>Live status to a phone over Wi-Fi or 4G</li></ul></div>
+    </div>
+    <div class="two">
+      <div>
+        <h3 style="font-size:24px;margin-bottom:8px">Parts for phase 1</h3>
+        <div class="scroll"><table class="stack">
+          <thead><tr><th>Part</th><th>Job</th><th>Status</th><th style="text-align:right">About</th></tr></thead>
+          <tbody>
+            <tr><td data-l="Part">ESP32-S3 SIM7670G board</td><td data-l="Job">Main controller, 4G for RTK corrections</td><td data-l="Status"><span class="tag t-have">Have</span></td><td data-l="About" class="n">–</td></tr>
+            <tr><td data-l="Part">ZED-F9P RTK board + multi-band antenna</td><td data-l="Job">Centimetre positioning</td><td data-l="Status"><span class="tag t-add">Add</span></td><td data-l="About" class="n">$250–350</td></tr>
+            <tr><td data-l="Part">NTRIP correction source</td><td data-l="Job">RTK corrections over 4G</td><td data-l="Status"><span class="tag t-add">Add</span></td><td data-l="About" class="n">free–$50/mo</td></tr>
+            <tr><td data-l="Part">VESC, one per wheel or dual</td><td data-l="Job">Wheel drive and odometry</td><td data-l="Status"><span class="tag t-have">Have</span></td><td data-l="About" class="n">–</td></tr>
+            <tr><td data-l="Part">FlySky FS-i6X + FS-iA6B</td><td data-l="Job">Manual drive, mode switch, wireless stop</td><td data-l="Status"><span class="tag t-have">Have</span></td><td data-l="About" class="n">–</td></tr>
+            <tr><td data-l="Part">3× JSN-SR04T waterproof sonar</td><td data-l="Job">Close-range obstacle stop</td><td data-l="Status"><span class="tag t-add">Swap</span></td><td data-l="About" class="n">$10 each</td></tr>
+            <tr><td data-l="Part">Latching e-stop switch</td><td data-l="Job">Cuts motor power by hand</td><td data-l="Status"><span class="tag t-add">Add</span></td><td data-l="About" class="n">$15–30</td></tr>
+            <tr><td data-l="Part">RPLIDAR C1</td><td data-l="Job">Obstacle map</td><td data-l="Status"><span class="tag t-p2">Phase 2</span></td><td data-l="About" class="n">$70–90</td></tr>
+          </tbody></table></div>
+        <p class="note">Prices are rough estimates. Check current listings before ordering.</p>
+      </div>
+      <div>
+        <h3 style="font-size:24px;margin-bottom:8px">Safety rules</h3>
+        <ul class="rules">
+          <li><b>Hardware e-stop</b>Cuts motor power and stays latched until reset.</li>
+          <li><b>RC failsafe</b>If the FlySky signal is lost, the motors stop within 200 ms.</li>
+          <li><b>Unmapped obstacle</b>Under 1.2 m ahead: stop and sound the buzzer, then resume 1 s after it clears.</li>
+          <li><b>Weak GPS</b>RTK float under trees: half speed. No fix: stop.</li>
+          <li><b>Empty hopper</b>Park and wait for a refill.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+<footer>Simulation for planning and demos. Sample lawns, distances in metres. The 3D view drags to orbit; scroll or pinch to zoom.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const host=$('view');
+const PRESETS={
+  back:{name:'Backyard',poly:[[0,0],[24,0],[24,10],[15,10],[15,17],[0,17]],obs:[{x:6,y:5,r:1.6,t:'tree'},{x:19.5,y:4.5,r:1.3,t:'bed'},{x:5,y:13,r:1.3,t:'tree'}]},
+  front:{name:'Front lawn',poly:(()=>{const p=[[0,0],[22,0],[22,9]];for(let i=1;i<12;i++){const t=i/12;p.push([22-22*t,9+3*t+Math.sin(t*Math.PI)*2.5])}p.push([0,12]);return p})(),obs:[{x:11,y:6,r:2,t:'bed'},{x:4,y:4,r:1.3,t:'tree'}]},
+  park:{name:'Commercial',poly:[[0,0],[38,-2],[42,14],[30,26],[6,24],[-3,12]],obs:[{x:10,y:8,r:1.6,t:'tree'},{x:25,y:6,r:1.5,t:'tree'},{x:30,y:17,r:1.7,t:'tree'},{x:14,y:18,r:1.4,t:'tree'},{x:20,y:12,r:2.2,t:'bed'}]}
+};
+const P={w:2.4,ov:15,ang:0,rate:25,speed:1.2,mult:5};
+try{Object.assign(P,JSON.parse(localStorage.getItem('ssp-params')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('ssp-params',JSON.stringify(P))}catch(e){}};
+const TURN=1.05,BASE=0.9,WR=0.165,HOP=20;
+let yard,preset='back',plan={segs:[]},spacing=2;
+
+/* ---------- planner ---------- */
+const rot=(p,a)=>{const c=Math.cos(a),s=Math.sin(a);return{x:p.x*c-p.y*s,y:p.x*s+p.y*c}};
+const wrap=a=>((a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
+function makePlan(poly,obs,w,ov,deg){
+  const a=deg*Math.PI/180,sp=w*(1-ov/100);
+  const R=poly.map(p=>rot(p,-a)),O=obs.map(o=>({...rot(o,-a),r:o.r+w/2+0.3}));
+  const ys=R.map(p=>p.y),y0=Math.min(...ys),y1=Math.max(...ys),rows=[];
+  let k=0;
+  for(let y=y0+sp/2;y<y1-0.05;y+=sp,k++){
+    const xs=[];
+    for(let i=0;i<R.length;i++){const p=R[i],q=R[(i+1)%R.length];if((p.y<=y)!==(q.y<=y))xs.push(p.x+(y-p.y)*(q.x-p.x)/(q.y-p.y))}
+    xs.sort((m,n)=>m-n);
+    let iv=[];for(let i=0;i+1<xs.length;i+=2)iv.push([xs[i]+0.3,xs[i+1]-0.3]);
+    for(const o of O){const dy=Math.abs(y-o.y);if(dy>=o.r)continue;const dx=Math.sqrt(o.r*o.r-dy*dy),c0=o.x-dx,c1=o.x+dx,nv=[];
+      for(const [s,e] of iv){if(e<=c0||s>=c1){nv.push([s,e]);continue}if(s<c0)nv.push([s,c0]);if(e>c1)nv.push([c1,e])}iv=nv}
+    iv.filter(v=>v[1]-v[0]>0.6).forEach(v=>rows.push({y,s:v[0],e:v[1],k}));
+  }
+  const out=[];let cur=null;const left=rows.slice();
+  while(left.length){
+    let bi=0,be=0,bd=Infinity;
+    if(cur)left.forEach((r,i)=>{for(const e of [0,1]){const px=e?r.e:r.s;const d=Math.hypot(px-cur.x,r.y-cur.y)+(Math.abs(r.k-cur.k)>1?sp:0);if(d<bd){bd=d;bi=i;be=e}}});
+    const r=left.splice(bi,1)[0],ax=be?r.e:r.s,bx=be?r.s:r.e;
+    out.push({a:{x:ax,y:r.y},b:{x:bx,y:r.y}});cur={x:bx,y:r.y,k:r.k};
+  }
+  const segs=[];let stripe=0,conn=0;
+  out.forEach((s,i)=>{
+    if(i){let pts=[out[i-1].b,s.a];
+      for(const o of O){const A=pts[0],B=pts[pts.length-1],dx=B.x-A.x,dy=B.y-A.y,L=dx*dx+dy*dy||1;let t=((o.x-A.x)*dx+(o.y-A.y)*dy)/L;t=Math.max(0,Math.min(1,t));
+        const cx=A.x+dx*t,cy=A.y+dy*t,dd=Math.hypot(cx-o.x,cy-o.y);
+        if(dd<o.r&&pts.length===2){let nx=cx-o.x,ny=cy-o.y;if(dd<1e-3){nx=-dy;ny=dx}const n=Math.hypot(nx,ny);pts=[A,{x:o.x+nx/n*(o.r+0.4),y:o.y+ny/n*(o.r+0.4)},B]}}
+      for(let j=1;j<pts.length;j++){segs.push({a:pts[j-1],b:pts[j],spread:false});conn+=Math.hypot(pts[j].x-pts[j-1].x,pts[j].y-pts[j-1].y)}}
+    segs.push({a:s.a,b:s.b,spread:true});stripe+=Math.abs(s.b.x-s.a.x);
+  });
+  segs.forEach(s=>{s.a=rot(s.a,a);s.b=rot(s.b,a)});
+  return{segs,passes:out.length,stripe,conn,sp};
+}
+const area=poly=>Math.abs(poly.reduce((s,p,i)=>{const q=poly[(i+1)%poly.length];return s+p.x*q.y-q.x*p.y},0))/2;
+const fmtT=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return h?`${h} h ${m} min`:`${m}:${String(r).padStart(2,'0')}`};
+
+/* ---------- three.js scene ---------- */
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true});}catch(e){host.insertAdjacentHTML('beforeend','<p class="nogl">This simulation needs WebGL. The planner numbers still work in the panel.</p>')}
+const scene=new THREE.Scene();
+scene.background=new THREE.Color('#bcd9e8');scene.fog=new THREE.Fog('#bcd9e8',70,180);
+const cam=new THREE.PerspectiveCamera(45,1,0.1,500);
+let ctl=null;
+if(renderer){
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  host.prepend(renderer.domElement);ctl=new THREE.OrbitControls(cam,renderer.domElement);ctl.enableDamping=true;ctl.maxPolarAngle=1.42;ctl.minDistance=3;ctl.maxDistance=140;
+}
+scene.add(new THREE.HemisphereLight('#eef7ff','#47652a',0.8));
+const sun=new THREE.DirectionalLight('#fff3d6',0.95);sun.position.set(25,45,18);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-45,right:45,top:45,bottom:-45,far:160});sun.shadow.bias=-0.0005;scene.add(sun,sun.target);
+const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:0.75,metalness:0.05,...o});
+const W3=(x,y,h=0)=>new THREE.Vector3(x,h,-y);
+{ // outer ground
+  const g=new THREE.Mesh(new THREE.PlaneGeometry(500,500),M('#6c8c43',{roughness:1}));g.rotation.x=-Math.PI/2;g.receiveShadow=true;scene.add(g);
+}
+const yardG=new THREE.Group(),planG=new THREE.Group(),drawG=new THREE.Group();scene.add(yardG,planG,drawG);
+let tex,texCv,texCtx,baseCv,bb;
+
+function grassBase(){
+  const xs=yard.poly.map(p=>p.x),ys=yard.poly.map(p=>p.y);
+  bb={x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)};bb.w=bb.x1-bb.x0;bb.h=bb.y1-bb.y0;
+  bb.s=Math.min(1024/bb.w,1024/bb.h);
+  baseCv=document.createElement('canvas');baseCv.width=Math.ceil(bb.w*bb.s);baseCv.height=Math.ceil(bb.h*bb.s);
+  const c=baseCv.getContext('2d');c.fillStyle='#5aa843';c.fillRect(0,0,baseCv.width,baseCv.height);
+  let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+  for(let i=0;i<9000;i++){const x=rnd()*baseCv.width,y=rnd()*baseCv.height,l=rnd()*0.25*bb.s+2;c.strokeStyle=rnd()<.5?'#4c9638':'#69b752';c.lineWidth=1.2;c.beginPath();c.moveTo(x,y);c.lineTo(x+(rnd()-.5)*3,y-l);c.stroke()}
+  texCv=document.createElement('canvas');texCv.width=baseCv.width;texCv.height=baseCv.height;texCtx=texCv.getContext('2d');
+  if(tex)tex.dispose();tex=new THREE.CanvasTexture(texCv);if(renderer)tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+}
+const toPx=(x,y)=>[(x-bb.x0)*bb.s,(bb.y1-y)*bb.s];
+function paintReset(){texCtx.drawImage(baseCv,0,0);tex.needsUpdate=true}
+function paint(x0,y0,x1,y1){
+  const [a,b]=toPx(x0,y0),[c,d]=toPx(x1,y1);
+  texCtx.strokeStyle='rgba(226,196,118,0.5)';texCtx.lineWidth=P.w*bb.s;texCtx.lineCap='butt';
+  texCtx.beginPath();texCtx.moveTo(a,b);texCtx.lineTo(c,d);texCtx.stroke();tex.needsUpdate=true;
+}
+function clear(g){while(g.children.length){const o=g.children.pop();o.traverse(n=>{if(n.geometry)n.geometry.dispose()})}}
+function treeMesh(o){
+  const g=new THREE.Group();
+  if(o.t==='bed'){
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(o.r,o.r*1.04,0.18,28),M('#5b3a24',{roughness:1}));m.position.y=0.09;m.receiveShadow=true;g.add(m);
+    const cols=['#f2c230','#e85d75','#ffffff','#b45ad6'];let sd=Math.round(o.x*97+o.y*13)+3;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+    for(let i=0;i<26;i++){const a=rnd()*6.283,rr=Math.sqrt(rnd())*(o.r-0.25);const f=new THREE.Mesh(new THREE.SphereGeometry(0.13+rnd()*0.1,8,6),M(cols[i%4]));f.position.set(Math.cos(a)*rr,0.3+rnd()*0.15,Math.sin(a)*rr);f.castShadow=true;g.add(f)}
+  }else{
+    const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.26,1.9,8),M('#6a4a2c'));tr.position.y=0.95;tr.castShadow=true;g.add(tr);
+    [[0,2.6,0,1],[0.5,2.2,0.4,0.75],[-0.45,2.3,-0.35,0.7],[0,3.3,0,0.65]].forEach(([x,y,z,s],i)=>{const c=new THREE.Mesh(new THREE.IcosahedronGeometry(o.r*s,1),M(i%2?'#3f8030':'#2f6a27',{flatShading:true}));c.position.set(x,y,z);c.castShadow=true;g.add(c)});
+  }
+  g.position.copy(W3(o.x,o.y));return g;
+}
+function ring(x,y,r,col,h=0.05){const pts=[];for(let i=0;i<=48;i++){const a=i/48*6.283;pts.push(W3(x+Math.cos(a)*r,y+Math.sin(a)*r,h))}
+  const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineDashedMaterial({color:col,dashSize:0.35,gapSize:0.25}));l.computeLineDistances();return l}
+function buildYard(){
+  clear(yardG);grassBase();
+  const sh=new THREE.Shape(yard.poly.map(p=>new THREE.Vector2(p.x,p.y)));
+  const geo=new THREE.ShapeGeometry(sh);const pos=geo.attributes.position,uv=[];
+  for(let i=0;i<pos.count;i++)uv.push((pos.getX(i)-bb.x0)/bb.w,(pos.getY(i)-bb.y0)/bb.h);
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  const lawn=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:tex,roughness:1}));lawn.rotation.x=-Math.PI/2;lawn.position.y=0.02;lawn.receiveShadow=true;yardG.add(lawn);
+  const edge=yard.poly.map(p=>W3(p.x,p.y,0.06));edge.push(edge[0].clone());
+  yardG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(edge),new THREE.LineBasicMaterial({color:'#ffffff'})));
+  const flagG=new THREE.ConeGeometry(0.12,0.4,8),flagM=M('#ff6a13');
+  yard.poly.forEach(p=>{const f=new THREE.Mesh(flagG,flagM);f.position.copy(W3(p.x,p.y,0.2));yardG.add(f)});
+  yard.obs.forEach(o=>yardG.add(treeMesh(o)));
+  // fence
+  const fx0=bb.x0-6,fx1=bb.x1+6,fy0=bb.y0-6,fy1=bb.y1+6,posts=[];
+  for(let x=fx0;x<=fx1;x+=2.5){posts.push([x,fy0],[x,fy1])}for(let y=fy0;y<=fy1;y+=2.5){posts.push([fx0,y],[fx1,y])}
+  const im=new THREE.InstancedMesh(new THREE.BoxGeometry(0.14,1.3,0.14),M('#9a7550'),posts.length),mt=new THREE.Matrix4();
+  posts.forEach((p,i)=>{mt.makeTranslation(p[0],0.65,-p[1]);im.setMatrixAt(i,mt)});im.castShadow=true;yardG.add(im);
+  const rm=M('#a88360');[[fx0,fy0,fx1,fy0],[fx0,fy1,fx1,fy1],[fx0,fy0,fx0,fy1],[fx1,fy0,fx1,fy1]].forEach(([a,b,c,d])=>{for(const h of [0.45,1.0]){const L=Math.hypot(c-a,d-b);const r=new THREE.Mesh(new THREE.BoxGeometry(a===c?0.06:L,0.1,a===c?L:0.06),rm);r.position.set((a+c)/2,h,-(b+d)/2);r.castShadow=true;yardG.add(r)}});
+}
+function buildPlanLines(){
+  clear(planG);
+  const sp=[],cn=[];
+  plan.segs.forEach(s=>{(s.spread?sp:cn).push(W3(s.a.x,s.a.y,0.05),W3(s.b.x,s.b.y,0.05))});
+  if(sp.length)planG.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(sp),new THREE.LineBasicMaterial({color:'#ffffff',transparent:true,opacity:0.55})));
+  if(cn.length){const l=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(cn),new THREE.LineDashedMaterial({color:'#ff6a13',dashSize:0.3,gapSize:0.2}));l.computeLineDistances();planG.add(l)}
+  yard.obs.forEach(o=>planG.add(ring(o.x,o.y,o.r+P.w/2+0.3,'#ffd400')));
+}
+
+/* ---------- cart model ---------- */
+const cart={x:0,y:0,h:0,segI:0,wl:0,wr:0,rejoin:null,resume:null};
+const C={};
+{
+  const g=new THREE.Group();C.g=g;
+  const frame=M('#26332b',{metalness:0.4,roughness:0.5}),body=M('#ff6a13'),blk=M('#1a1a1a',{roughness:0.9}),hub=M('#c9ccd1',{metalness:0.6,roughness:0.35});
+  const add=(geo,mat,x,y,z,sh=true)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=sh;g.add(m);return m};
+  add(new THREE.BoxGeometry(1.5,0.08,0.86),frame,0.05,0.36,0);
+  add(new THREE.BoxGeometry(1.4,0.28,0.8),body,0.08,0.54,0);
+  add(new THREE.BoxGeometry(1.36,0.03,0.76),M('#33443a'),0.08,0.695,0);
+  add(new THREE.BoxGeometry(0.36,0.22,0.24),blk,0.25,0.82,-0.2);add(new THREE.BoxGeometry(0.36,0.22,0.24),blk,0.25,0.82,0.2); // 2x24V batteries
+  add(new THREE.BoxGeometry(0.22,0.08,0.16),M('#3a3f45'),0.62,0.75,0.22); // ESP32 enclosure
+  add(new THREE.BoxGeometry(0.16,0.06,0.12),M('#556'),0.62,0.75,-0.22); // VESC
+  C.wheels=[];
+  const wg=new THREE.CylinderGeometry(WR,WR,0.12,22);wg.rotateX(Math.PI/2);const hg=new THREE.CylinderGeometry(0.08,0.08,0.13,12);hg.rotateX(Math.PI/2);
+  for(const z of [-0.5,0.5]){const w=new THREE.Group();w.position.set(-0.12,WR,z);const t=new THREE.Mesh(wg,blk);t.castShadow=true;w.add(t,new THREE.Mesh(hg,hub));
+    const sp=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.03,0.135),hub);w.add(sp);g.add(w);C.wheels.push(w)}
+  const cg=new THREE.CylinderGeometry(0.09,0.09,0.06,14);cg.rotateX(Math.PI/2);
+  for(const z of [-0.33,0.33]){add(cg,blk,0.62,0.09,z);add(new THREE.BoxGeometry(0.04,0.25,0.04),hub,0.62,0.24,z)}
+  // hopper + spinner at rear
+  add(new THREE.CylinderGeometry(0.4,0.16,0.55,20,1,true),M('#1d6a36',{side:THREE.DoubleSide}),-0.5,1.0,0);
+  add(new THREE.CylinderGeometry(0.38,0.38,0.02,20),M('#d8b55b'),-0.5,1.2,0,false);
+  add(new THREE.CylinderGeometry(0.03,0.03,0.6,8),hub,-0.5,0.5,0);
+  C.spin=add(new THREE.CylinderGeometry(0.2,0.2,0.03,16),M('#ffd400'),-0.82,0.32,0);
+  add(new THREE.BoxGeometry(0.4,0.04,0.06),hub,-0.66,0.33,0);
+  // GPS mast + antenna, status light
+  add(new THREE.CylinderGeometry(0.025,0.025,1.0,8),hub,0.2,1.2,0);
+  add(new THREE.CylinderGeometry(0.13,0.15,0.05,20),M('#f4f4f4'),0.2,1.72,0);
+  C.lamp=add(new THREE.SphereGeometry(0.07,14,10),new THREE.MeshStandardMaterial({color:'#5bd47a',emissive:'#5bd47a',emissiveIntensity:0.9}),0.2,1.35,0,false);
+  // E-stop on deck
+  add(new THREE.CylinderGeometry(0.07,0.07,0.08,14),M('#ffd400'),-0.05,0.75,0.3);
+  C.stopBtn=add(new THREE.CylinderGeometry(0.06,0.065,0.06,14),M('#d7261e'),-0.05,0.82,0.3);
+  // ultrasonic sensors on front bumper
+  const ey=new THREE.CylinderGeometry(0.03,0.03,0.03,12);ey.rotateZ(Math.PI/2);
+  [-0.3,0,0.3].forEach(z=>{add(new THREE.BoxGeometry(0.04,0.08,0.16),M('#17508a'),0.79,0.5,z);add(ey,hub,0.81,0.5,z-0.04);add(ey,hub,0.81,0.5,z+0.04)});
+  // LiDAR puck (phase 2)
+  C.lidar=add(new THREE.CylinderGeometry(0.07,0.08,0.07,16),M('#222'),0.6,0.88,0);
+  // sonar cone shown when something is near
+  C.cone=new THREE.Mesh(new THREE.ConeGeometry(0.9,1.6,24,1,true),new THREE.MeshBasicMaterial({color:'#ff6a13',transparent:true,opacity:0.18,side:THREE.DoubleSide,depthWrite:false}));
+  C.cone.rotation.z=Math.PI/2;C.cone.position.set(1.6,0.5,0);C.cone.visible=false;g.add(C.cone);
+  scene.add(g);
+}
+// person for the obstacle test
+const person=new THREE.Group();{
+  const add=(geo,c,y)=>{const m=new THREE.Mesh(geo,M(c));m.position.y=y;m.castShadow=true;person.add(m);return m};
+  add(new THREE.CylinderGeometry(0.15,0.13,0.85,10),'#2d3e64',0.43);add(new THREE.CylinderGeometry(0.2,0.17,0.62,10),'#c0392b',1.15);add(new THREE.SphereGeometry(0.14,12,10),'#c98b5e',1.6);
+  add(new THREE.CylinderGeometry(0.16,0.16,0.06,14),'#1d6a36',1.74);person.visible=false;scene.add(person);
+}
+let walker=null;
+// seed particles
+const NP=700,pPos=new Float32Array(NP*3),pVel=new Float32Array(NP*3),pLife=new Float32Array(NP);
+const pGeo=new THREE.BufferGeometry();pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));
+const pts=new THREE.Points(pGeo,new THREE.PointsMaterial({color:'#f1dd9c',size:0.06}));pts.frustumCulled=false;scene.add(pts);
+for(let i=0;i<NP;i++)pPos[i*3+1]=-5;
+let pNext=0;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- state ---------- */
+let run='idle',mode='auto',simT=0,hopper=HOP,volt=52.4,spreadDone=0,rtk='FIX',stopClear=0,camMode='orbit',drawMode=false,obsMode=false,drawPts=[],keys={},audio=null,beepT=0;
+const logEl=$('log');
+function log(msg){const li=document.createElement('li');const t=document.createElement('time');t.textContent=fmtT(simT);li.append(t,document.createTextNode(msg));logEl.prepend(li);while(logEl.children.length>40)logEl.lastChild.remove()}
+function beep(f=880,d=0.12){try{if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;o.type='square';g.gain.value=0.05;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+d)}catch(e){}}
+function initAudio(){try{if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}
+const STATE={idle:'Ready',running:'Spreading',paused:'Paused',done:'Finished',estop:'E-STOP',refill:'Refill hopper',obstacle:'Obstacle stop',manual:'RC manual'};
+function setRun(r){run=r;ui()}
+
+function placeCart(){
+  const s=plan.segs[0];if(!s){cart.x=(bb.x0+bb.x1)/2;cart.y=(bb.y0+bb.y1)/2;return}
+  cart.x=s.a.x;cart.y=s.a.y;cart.h=Math.atan2(s.b.y-s.a.y,s.b.x-s.a.x);
+}
+function resetRun(){
+  cart.segI=0;cart.rejoin=null;cart.wl=cart.wr=0;placeCart();paintReset();
+  hopper=HOP;spreadDone=0;simT=0;volt=52.4;run='idle';walker=null;person.visible=false;
+  logEl.textContent='';log(`Plan ready: ${plan.passes} passes. RTK FIX, corrections via 4G NTRIP.`);ui();
+}
+function rebuildPlan(reset=true){
+  plan=makePlan(yard.poly,yard.obs,P.w,P.ov,P.ang);spacing=plan.sp;buildPlanLines();
+  const A=area(yard.poly),seed=A*P.rate/1000,turns=plan.segs.length;
+  $('sArea').textContent=`${Math.round(A)} m²`;$('sArea').title=`${Math.round(A*10.764)} ft²`;
+  $('sArea').nextElementSibling.textContent=`lawn area (${Math.round(A*10.764).toLocaleString()} ft²)`;
+  $('sPass').textContent=plan.passes;
+  $('sPath').textContent=`${Math.round(plan.stripe+plan.conn)} m`;
+  $('sTime').textContent=fmtT((plan.stripe+plan.conn)/P.speed+turns*1.6);
+  $('sSeed').textContent=`${seed.toFixed(1)} kg`;$('sSeed').nextElementSibling.textContent=`seed needed (${(seed*2.2046).toFixed(1)} lb)`;
+  $('sFill').textContent=Math.max(0,Math.ceil(seed/HOP)-1);
+  $('bGo').disabled=!plan.segs.length;
+  if(reset)resetRun();
+}
+function loadYard(key){
+  preset=key;const p=PRESETS[key];
+  const xs=p.poly.map(q=>q[0]),ys=p.poly.map(q=>q[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
+  yard={name:p.name,poly:p.poly.map(q=>({x:q[0]-cx,y:q[1]-cy})),obs:p.obs.map(o=>({...o,x:o.x-cx,y:o.y-cy}))};
+  $('yName').textContent=p.name;buildYard();rebuildPlan();setCam(camMode==='follow'?'orbit':camMode,true);
+}
+
+/* ---------- simulation ---------- */
+function advance(t){
+  const sp=P.speed*(rtk==='FLOAT'?0.5:1);let guard=0;
+  while(t>1e-6&&guard++<400){
+    const sg=cart.rejoin||plan.segs[cart.segI];
+    if(!sg){cart.wl=cart.wr=0;setRun('done');log(`Lawn finished: ${(spreadDone*spacing*P.rate/1000).toFixed(1)} kg spread.`);beep(660,.3);return}
+    const dx=sg.b.x-cart.x,dy=sg.b.y-cart.y,d=Math.hypot(dx,dy);
+    if(d<0.01){if(cart.rejoin)cart.rejoin=null;else cart.segI++;continue}
+    const df=wrap(Math.atan2(dy,dx)-cart.h);
+    if(Math.abs(df)>0.002){const use=Math.min(Math.abs(df)/TURN,t);cart.h+=Math.sign(df)*use*TURN;t-=use;cart.wr=Math.sign(df)*TURN*BASE/2;cart.wl=-cart.wr;cart.turn=true;continue}
+    const use=Math.min(d/sp,t),mv=use*sp,ox=cart.x,oy=cart.y;
+    cart.x+=dx/d*mv;cart.y+=dy/d*mv;t-=use;cart.wl=cart.wr=sp;cart.turn=false;C.dist=(C.dist||0)+mv;
+    if(sg.spread&&!cart.rejoin){
+      const c=Math.cos(cart.h)*0.82,s=Math.sin(cart.h)*0.82;paint(ox-c,oy-s,cart.x-c,cart.y-s);
+      spreadDone+=mv;hopper-=mv*spacing*P.rate/1000;
+      if(hopper<=0){hopper=0;cart.wl=cart.wr=0;setRun('refill');log('Hopper empty. Cart parked until refilled.');beep(440,.4);return}
+    }
+  }
+}
+const SON=[-0.5,0,0.5];
+function sonar(){
+  const fx=cart.x+Math.cos(cart.h)*0.8,fy=cart.y+Math.sin(cart.h)*0.8,targets=yard.obs.map(o=>({x:o.x,y:o.y,r:o.r,mapped:true}));
+  if(walker)targets.push({x:walker.x,y:walker.y,r:0.3,mapped:false});
+  return SON.map(a=>{let best=4,un=false;const dir=cart.h+a;
+    for(const o of targets){const vx=o.x-fx,vy=o.y-fy,dd=Math.hypot(vx,vy),dist=dd-o.r;if(dist>4)continue;
+      const off=Math.abs(wrap(Math.atan2(vy,vx)-dir)),half=0.26+Math.atan2(o.r,Math.max(dd,0.01));
+      if(off<half&&dist<best){best=Math.max(0.05,dist);un=!o.mapped}}
+    return{d:best,un}});
+}
+function manual(dt){
+  let v=0,w=0;if(keys.f)v=1;if(keys.b)v=-0.6;if(keys.l)w=1.1;if(keys.r)w=-1.1;
+  cart.h+=w*dt;cart.x+=Math.cos(cart.h)*v*dt;cart.y+=Math.sin(cart.h)*v*dt;C.dist=(C.dist||0)+v*dt;
+  cart.wl=v-w*BASE/2;cart.wr=v+w*BASE/2;cart.turn=v===0&&w!==0;
+}
+let sonarRead=[{d:4},{d:4},{d:4}];
+function step(dt){
+  if(walker){walker.t+=dt;walker.x+=walker.vx*dt;walker.y+=walker.vy*dt;person.position.copy(W3(walker.x,walker.y));person.rotation.y=Math.atan2(walker.vy,walker.vx);
+    person.position.y=Math.abs(Math.sin(walker.t*7))*0.05;if(walker.t>walker.life){walker=null;person.visible=false}}
+  sonarRead=sonar();
+  const near=yard.obs.some(o=>o.t==='tree'&&Math.hypot(o.x-cart.x,o.y-cart.y)<o.r+2.4);
+  const nr=near?'FLOAT':'FIX';if(nr!==rtk){rtk=nr;if(run==='running')log(nr==='FLOAT'?'RTK float near tree canopy, half speed.':'RTK FIX restored, full speed.')}
+  const block=sonarRead.some(s=>s.un&&s.d<1.2);
+  if(mode==='auto'){
+    if(run==='running'&&block){setRun('obstacle');cart.wl=cart.wr=0;log(`Person ${sonarRead.reduce((m,s)=>Math.min(m,s.d),4).toFixed(1)} m ahead. Stopped, buzzer on.`)}
+    else if(run==='obstacle'){cart.wl=cart.wr=0;beepT-=dt;if(beepT<=0){beep(1200,.08);beepT=0.4}
+      if(block)stopClear=0;else if((stopClear+=dt)>1){setRun('running');log('Path clear. Resuming.')}}
+    if(run==='running'){simT+=dt*P.mult;advance(dt*P.mult);volt=Math.max(46.5,volt-dt*P.mult*0.00045)}
+    else if(run!=='obstacle'){cart.wl=cart.wr=0}
+  }else if(run!=='estop'){manual(dt)}else{cart.wl=cart.wr=0}
+}
+function updateCart(dt){
+  C.g.position.copy(W3(cart.x,cart.y));C.g.rotation.y=cart.h;
+  const spreading=run==='running'&&mode==='auto'&&!cart.turn&&!cart.rejoin&&plan.segs[cart.segI]?.spread;
+  C.spin.rotation.y+=spreading?dt*25:0;C.lidar.rotation.y+=dt*8;
+  const roll=(v,i)=>{C.wheels[i].rotation.z-=v*dt*(mode==='auto'&&run==='running'?P.mult:1)/WR};roll(cart.wl,0);roll(cart.wr,1);
+  const col=run==='estop'||run==='obstacle'?'#ff3b2f':mode==='manual'?'#3d8bff':run==='running'?'#5bd47a':'#ffd400';
+  C.lamp.material.color.set(col);C.lamp.material.emissive.set(col);
+  C.stopBtn.position.y=run==='estop'?0.79:0.82;
+  C.cone.visible=sonarRead.some(s=>s.d<2.5);
+  // particles
+  if(spreading&&!reduce){const c=Math.cos(cart.h),s=Math.sin(cart.h),bx=cart.x-c*0.82,by=cart.y-s*0.82;
+    for(let n=0;n<14;n++){const i=pNext=(pNext+1)%NP,a=cart.h+Math.PI+(Math.random()-0.5)*2.6,sp=(0.3+Math.random()*0.7)*(P.w/2)/0.3;
+      pPos[i*3]=bx;pPos[i*3+1]=0.33;pPos[i*3+2]=-by;pVel[i*3]=Math.cos(a)*sp;pVel[i*3+1]=0.4+Math.random()*0.6;pVel[i*3+2]=-Math.sin(a)*sp;pLife[i]=1}}
+  for(let i=0;i<NP;i++){if(pLife[i]<=0)continue;pVel[i*3+1]-=9.8*dt;pPos[i*3]+=pVel[i*3]*dt;pPos[i*3+1]+=pVel[i*3+1]*dt;pPos[i*3+2]+=pVel[i*3+2]*dt;if(pPos[i*3+1]<0.03){pLife[i]=0;pPos[i*3+1]=-5}}
+  pGeo.attributes.position.needsUpdate=true;
+}
+
+/* ---------- camera ---------- */
+function setCam(m,snap){
+  camMode=m;[...$('camSeg').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===m));
+  if(!ctl)return;ctl.enabled=m!=='follow';
+  const cx=(bb.x0+bb.x1)/2,cy=(bb.y0+bb.y1)/2,R=Math.max(bb.w,bb.h);
+  if(m==='orbit'){ctl.target.copy(W3(cx,cy));cam.position.copy(W3(cx-R*0.35,cy-R*0.95,R*0.62));ctl.update()}
+  if(m==='top'){ctl.target.copy(W3(cx,cy));cam.position.copy(W3(cx,cy-0.01,R*1.25+6));ctl.update()}
+}
+function followCam(){
+  const c=Math.cos(cart.h),s=Math.sin(cart.h),want=W3(cart.x-c*7,cart.y-s*7,4.2);
+  cam.position.lerp(want,0.06);ctl.target.lerp(W3(cart.x,cart.y,0.6),0.12);cam.lookAt(ctl.target);
+}
+
+/* ---------- UI ---------- */
+const rngs=[['rW','w',v=>`${v.toFixed(1)} m`],['rOv','ov',v=>`${v}%`],['rAng','ang',v=>`${v}°`],['rRate','rate',v=>`${v} g/m²`],['rSpd','speed',v=>`${v.toFixed(1)} m/s (${(v*2.237).toFixed(1)} mph)`]];
+function fill(el){el.style.setProperty('--p',`${(el.value-el.min)/(el.max-el.min)*100}%`)}
+rngs.forEach(([id,k,f])=>{const el=$(id);el.value=P[k];fill(el);$('o'+id.slice(1)).textContent=f(+el.value);
+  el.addEventListener('input',()=>{P[k]=+el.value;fill(el);$('o'+id.slice(1)).textContent=f(P[k]);save();
+    if(k==='speed'||k==='rate'){rebuildPlan(false)}else{rebuildPlan(true);if(run!=='idle')log('Plan changed, run reset.')}})});
+function ui(){
+  $('cMode').textContent=mode==='auto'?'Auto':'RC manual';
+  $('cState').textContent=mode==='manual'&&run!=='estop'?STATE.manual:STATE[run];
+  const go=$('bGo');go.textContent={idle:'Start spreading',running:'Pause',paused:'Resume',done:'Run again',estop:'Release e-stop first',refill:'Refill hopper',obstacle:'Pause'}[run];
+  go.disabled=run==='estop'||mode==='manual'||!plan.segs.length;
+  $('estop').classList.toggle('on',run==='estop');$('estop').setAttribute('aria-pressed',run==='estop');$('estop').textContent=run==='estop'?'RESET':'STOP';
+  $('bMode').setAttribute('aria-pressed',mode==='manual');$('pad').style.display=mode==='manual'?'grid':'none';
+}
+$('bGo').onclick=()=>{initAudio();
+  if(run==='idle'||run==='paused'){setRun('running');log(run==='running'&&simT>0?'Resumed.':'Auto mode: spinner on, following passes.');beep(880,.1)}
+  else if(run==='running'||run==='obstacle'){setRun('paused');log('Paused by operator.')}
+  else if(run==='done'){resetRun();setRun('running')}
+  else if(run==='refill'){hopper=HOP;setRun('running');log('Hopper refilled to 20 kg. Resuming.')}};
+$('bRst').onclick=()=>resetRun();
+$('estop').onclick=()=>{initAudio();if(run!=='estop'){cart.resumeRun=run;setRun('estop');cart.wl=cart.wr=0;log('E-STOP pressed. Motor power cut.');beep(300,.5)}
+  else{setRun(cart.resumeRun==='idle'?'idle':'paused');log('E-stop reset. Press Resume to continue.')}};
+$('bMode').onclick=()=>{
+  if(mode==='auto'){mode='manual';cart.resume={x:cart.x,y:cart.y};if(run==='running'||run==='obstacle')run='paused';log('Switched to RC manual (SWA). Drive with arrows or WASD.')}
+  else{mode='auto';if(cart.resume&&Math.hypot(cart.resume.x-cart.x,cart.resume.y-cart.y)>0.05&&run!=='idle')cart.rejoin={a:{x:cart.x,y:cart.y},b:cart.resume,spread:false};
+    if(run==='idle')placeCart();log('Back to auto. Cart will return to where it left the plan.')}
+  ui()};
+$('bWalk').onclick=()=>{initAudio();const c=Math.cos(cart.h),s=Math.sin(cart.h),dist=run==='running'?4+P.speed*P.mult*0.6:4;
+  walker={x:cart.x+c*dist+s*4,y:cart.y+s*dist-c*4,vx:-s*1.1,vy:c*1.1,t:0,life:7.5};person.visible=true;log('Test: a person walks across the cart path.')};
+$('bCopy').onclick=async()=>{const wp=plan.segs.map(s=>({x:+s.b.x.toFixed(2),y:+s.b.y.toFixed(2),spread:s.spread}));
+  const txt=JSON.stringify({start:plan.segs[0]&&{x:+plan.segs[0].a.x.toFixed(2),y:+plan.segs[0].a.y.toFixed(2)},width_m:P.w,spacing_m:+spacing.toFixed(2),waypoints:wp});
+  try{await navigator.clipboard.writeText(txt);$('bCopy').textContent='Copied'}catch(e){$('bCopy').textContent='Copy blocked'}setTimeout(()=>$('bCopy').textContent='Copy waypoints',1500)};
+$('bAuto').onclick=()=>{let best=0,bc=Infinity;for(let a=0;a<180;a+=5){const p=makePlan(yard.poly,yard.obs,P.w,P.ov,a),c=p.segs.length*8+p.conn;if(c<bc){bc=c;best=a}}
+  P.ang=best;const el=$('rAng');el.value=best;el.dispatchEvent(new Event('input'));log(`Best direction ${best}°: fewest turns and transits.`)};
+const segBtns=(id,fn)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(x=>x.setAttribute('aria-pressed',x===b));fn(b.dataset.v)});
+segBtns('camSeg',v=>setCam(v));
+segBtns('multSeg',v=>{P.mult=+v;save()});
+segBtns('preSeg',v=>{endModes();loadYard(v)});
+function endModes(){drawMode=obsMode=false;$('bDraw').setAttribute('aria-pressed',false);$('bObs').setAttribute('aria-pressed',false);$('bDraw').textContent='Record boundary';$('hint').style.display='none';clear(drawG);drawPts=[]}
+function hint(t){$('hint').textContent=t;$('hint').style.display='block'}
+$('bDraw').onclick=()=>{
+  if(!drawMode){endModes();drawMode=true;$('bDraw').setAttribute('aria-pressed',true);$('bDraw').textContent='Finish boundary';hint('Click the lawn corners in order, then press Finish boundary');setCam('top');return}
+  if(drawPts.length<3){hint('Add at least 3 corners');return}
+  const poly=drawPts.slice();endModes();
+  const inside=(p)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c}return c};
+  yard={name:'Recorded lawn',poly,obs:yard.obs.filter(inside)};$('yName').textContent='Recorded lawn';[...$('preSeg').children].forEach(x=>x.setAttribute('aria-pressed',false));
+  buildYard();rebuildPlan();log(`Boundary recorded: ${poly.length} points.`);
+};
+$('bObs').onclick=()=>{const on=!obsMode;endModes();if(on){obsMode=true;$('bObs').setAttribute('aria-pressed',true);hint('Click inside the lawn to place a tree. Press Add tree again when done')}};
+$('bClr').onclick=()=>{yard.obs=[];buildYard();rebuildPlan()};
+// clicks on ground
+let down=null;const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3();
+host.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+host.addEventListener('pointerup',e=>{
+  if(!down||!renderer||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6||!(drawMode||obsMode))return;
+  if(e.target!==renderer.domElement)return;
+  const r=renderer.domElement.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);
+  if(!ray.ray.intersectPlane(plane,hit))return;const p={x:hit.x,y:-hit.z};
+  if(drawMode){drawPts.push(p);clear(drawG);const f=new THREE.ConeGeometry(0.15,0.5,8);drawPts.forEach(q=>{const m=new THREE.Mesh(f,M('#ff6a13'));m.position.copy(W3(q.x,q.y,0.25));drawG.add(m)});
+    if(drawPts.length>1){const L=drawPts.map(q=>W3(q.x,q.y,0.08));drawG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(L),new THREE.LineBasicMaterial({color:'#ff6a13'})))}
+    hint(`${drawPts.length} corner${drawPts.length>1?'s':''}. Press Finish boundary when done`)}
+  else{yard.obs.push({x:p.x,y:p.y,r:1.3,t:'tree'});buildYard();rebuildPlan();log('Tree added, plan updated.')}
+});
+const KEYS={ArrowUp:'f',w:'f',W:'f',ArrowDown:'b',s:'b',S:'b',ArrowLeft:'l',a:'l',A:'l',ArrowRight:'r',d:'r',D:'r'};
+addEventListener('keydown',e=>{if(mode!=='manual'||!KEYS[e.key]||e.target.tagName==='INPUT')return;keys[KEYS[e.key]]=true;e.preventDefault()});
+addEventListener('keyup',e=>{if(KEYS[e.key])keys[KEYS[e.key]]=false});
+$('pad').querySelectorAll('button').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',e=>{keys[k]=true;b.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+
+function tele(){
+  const rpm=v=>Math.round(v/(Math.PI*WR*2)*60),amp=v=>(Math.abs(v)>0.01?2.5+Math.abs(v)*6+(cart.turn?3:0)+Math.random()*0.6:0.3).toFixed(1);
+  $('tL').textContent=`${rpm(cart.wl)} rpm`;$('tR').textContent=`${rpm(cart.wr)} rpm`;$('tAl').textContent=`${amp(cart.wl)} A`;$('tAr').textContent=`${amp(cart.wr)} A`;
+  const acc=rtk==='FIX'?(1.4+Math.random()*0.8).toFixed(1)+' cm':(14+Math.random()*8).toFixed(0)+' cm';
+  $('tRtk').textContent=`${rtk} ±${acc}`;$('cRtk').textContent=rtk;$('cDot').style.background=rtk==='FIX'?'#5bd47a':'#ffb020';
+  $('tBat').textContent=`${volt.toFixed(1)} V`;$('bBat').style.width=`${Math.max(0,(volt-46)/(52.8-46)*100)}%`;
+  sonarRead.forEach((s,i)=>{$('tU'+i).textContent=s.d>=4?'>4.0 m':`${s.d.toFixed(1)} m`;const m=$('mU'+i);m.firstChild.style.width=`${(1-Math.min(s.d,4)/4)*100}%`;m.classList.toggle('warn',s.d<1.5)});
+  $('tHop').textContent=`${hopper.toFixed(1)} kg`;$('bHop').style.width=`${hopper/HOP*100}%`;
+  const pct=plan.stripe?Math.min(100,spreadDone/plan.stripe*100):0;
+  $('hBar').style.width=pct+'%';$('hPct').textContent=`${Math.floor(pct)}% spread`;$('hTime').textContent=fmtT(simT);
+  $('cState').textContent=mode==='manual'&&run!=='estop'?STATE.manual:STATE[run];
+}
+
+/* ---------- loop ---------- */
+if(renderer){new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}).observe(host)}
+let last=performance.now(),tT=0;
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  step(dt);updateCart(dt);
+  if(ctl){if(camMode==='follow')followCam();else ctl.update();renderer.render(scene,cam)}
+  if((tT+=dt)>0.12){tT=0;tele()}
+  requestAnimationFrame(frame);
+}
+[...$('multSeg').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===P.mult));
+loadYard('back');ui();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
